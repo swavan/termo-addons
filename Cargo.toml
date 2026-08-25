@@ -1,0 +1,16 @@
+[workspace]
+# One crate per addon under `addons/<name>/`. Each is a `cdylib` that dlopens
+# into termo and speaks the host API (see docs/extensions-api.md in the termo
+# repo). Add new addons here when you create them.
+members = []
+
+# Keep resolution output out of the way; the crates are self-contained.
+resolver = "2"
+
+# Everything in this repo is intentionally unversioned as a release unit — each
+# addon carries its own `version` in `addons/<name>/Cargo.toml` and its own
+# `manifest.json`, matching the version the swavan/plugins catalog publishes.
+[workspace.package]
+edition = "2021"
+license = "MIT"
+rust-version = "1.80"

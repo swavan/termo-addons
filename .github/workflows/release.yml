@@ -1,0 +1,119 @@
+name: addon-release
+
+# Build one addon's cdylib on every platform termo ships for and package it
+# into the `{name}-{os}-{arch}.tar.gz` release assets `termo ext install`
+# expects. Trigger manually (workflow_dispatch) or on a tag `v*`.
+#
+# Publishing into `swavan/plugins` is cross-repo, so it is gated on a token
+# with write access there. Until that secret is set, run the "upload to
+# swavan/plugins" job manually with the artifacts:
+#   gh release upload addon-<name>-v<version> \
+#     --repo swavan/plugins <name>-*.tar.gz --clobber
+
+on:
+  workflow_dispatch:
+    inputs:
+      addon:
+        description: "Addon directory under addons/ (e.g. debugger)"
+        required: true
+        type: string
+      version:
+        description: "Version to publish (must match manifest.json)"
+        required: true
+        type: string
+  push:
+    tags:
+      - "v*"
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            suffix: darwin-universal
+          - os: ubuntu-latest
+            suffix: linux-x86_64
+          - os: windows-latest
+            suffix: windows-x86_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve addon + version
+        id: meta
+        shell: bash
+        run: |
+          ADDON="${ADDON:-${{ inputs.addon }}}"
+          if [[ -z "$ADDON" ]]; then
+            # derive from the tag: addon-<name>-v<version>
+            TAG="${GITHUB_REF_NAME#addon-}"
+            ADDON="${TAG%-v*}"
+            VERSION="${TAG##*-v}"
+          else
+            VERSION="${VERSION:-${{ inputs.version }}}"
+          fi
+          [[ -n "$ADDON" && -n "$VERSION" ]] || { echo "cannot derive addon/version"; exit 1; }
+          echo "addon=$ADDON" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build cdylib (release)
+        working-directory: addons/${{ steps.meta.outputs.addon }}
+        run: cargo build --release
+
+      - name: Package tarball
+        shell: bash
+        run: |
+          NAME="${{ steps.meta.outputs.addon }}"
+          VERSION="${{ steps.meta.outputs.version }}"
+          SUFFIX="${{ matrix.suffix }}"
+          ARTIFACT="${NAME}-${SUFFIX}"
+          mkdir -p "pkg/$ARTIFACT"
+          # cdylib ships as lib<name>.<ext>; rename to the addon name like the
+          # addon manager's dynamic-library matcher expects.
+          if [[ "${{ matrix.os }}" == windows-* ]]; then
+            DLL=$(find addons/$NAME/target/release -maxdepth 1 -name "*.dll" | head -1)
+            cp "$DLL" "pkg/$ARTIFACT/$NAME.dll"
+          else
+            SO=$(find addons/$NAME/target/release -maxdepth 1 \( -name "*.dylib" -o -name "*.so" \) | head -1)
+            EXT="${SO##*.}"
+            cp "$SO" "pkg/$ARTIFACT/$NAME.$EXT"
+          fi
+          cp "addons/$NAME/manifest.json" "pkg/$ARTIFACT/manifest.json"
+          tar -czf "pkg/$ARTIFACT.tar.gz" -C pkg "$ARTIFACT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.suffix }}
+          path: pkg/*.tar.gz
+
+  publish:
+    # Cross-repo upload to swavan/plugins. Only runs when a PAT with access to
+    # swavan/plugins is configured; otherwise the build job's artifacts are the
+    # deliverable.
+    if: ${{ secrets.PLUGINS_TOKEN != '' }}
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Upload release assets
+        env:
+          GH_TOKEN: ${{ secrets.PLUGINS_TOKEN }}
+        run: |
+          ADDON="${ADDON:-${{ inputs.addon }}}"
+          TAG="${GITHUB_REF_NAME#v}"
+          ADDON="${TAG%-v*}"
+          VERSION="${TAG##*-v}"
+          gh release upload "addon-${ADDON}-v${VERSION}" \
+            artifacts/**/*.tar.gz \
+            --repo swavan/plugins --clobber \
+            || echo "release 'addon-${ADDON}-v${VERSION}' not found — create it first"
