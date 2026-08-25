@@ -1,0 +1,15 @@
+{
+  "name": "kubernetes",
+  "version": "0.1.0",
+  "abi_version": 1,
+  "display_name": "Kubernetes",
+  "description": "Kubernetes cluster explorer for Termo: script profiles, namespace defaults, object browsing and inspect commands",
+  "contributes": {
+    "panel": { "title": "Kubernetes", "default_zone": "right" },
+    "tab_factory": true
+  },
+  "permissions": {
+    "library.list": "allow",
+    "terminal.runCommand": "allow"
+  }
+}

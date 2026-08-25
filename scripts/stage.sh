@@ -24,16 +24,19 @@ esac
 DEST="$DATA/termo/addons/extensions/$NAME"
 
 echo "building $NAME (release)"
-( cd "addons/$ADDON" && cargo build --release )
+cargo build -p "$NAME" --release
 
+TARGET_DIR="${CARGO_TARGET_DIR:-target}"
 echo "staging into $DEST"
 rm -rf "$DEST"
 mkdir -p "$DEST"
 if [[ "$(uname -s)" == "Darwin" ]]; then
-  cp "addons/$ADDON/target/release/lib${NAME}.dylib" "$DEST/"
+  LIB="$TARGET_DIR/release/lib${NAME}.dylib"
 else
-  cp "addons/$ADDON/target/release/lib${NAME}.so" "$DEST/"
+  LIB="$TARGET_DIR/release/lib${NAME}.so"
 fi
+[[ -f "$LIB" ]] || { echo "built library not found: $LIB"; exit 1; }
+cp "$LIB" "$DEST/"
 cp "addons/$ADDON/manifest.json" "$DEST/manifest.json"
 
 echo "staged:"

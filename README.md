@@ -11,6 +11,7 @@ Each addon is one crate under [`addons/`](addons/), built as a `cdylib`:
 ```
 addons/
   debugger/     ← code debugger: breakpoints, process control
+  kubernetes/   ← Kubernetes cluster explorer: profiles, namespaces, objects
   gitlens/      ← blame, diff, file history (planned)
 ```
 
