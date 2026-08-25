@@ -1,0 +1,18 @@
+[package]
+name = "kubernetes"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Termo Kubernetes cluster explorer addon"
+publish = false
+
+[lib]
+name = "kubernetes"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+swavan-extension-host = { git = "https://github.com/swavan/cli.git", branch = "main" }
+serde_json = "1"
+
+[dev-dependencies]
+serde_json = "1"
